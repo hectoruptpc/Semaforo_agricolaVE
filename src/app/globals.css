@@ -1,0 +1,103 @@
+@import "tailwindcss";
+
+:root {
+  --bg-eco: #F6FAF7;
+  --surface: #FFFFFF;
+  --border-eco: #DCECE1;
+  --green-primary: #15803D;
+  --lime-accent: #65A30D;
+  --earth-accent: #854D0E;
+}
+
+html,
+body {
+  background-color: #F6FAF7;
+  color: #14261C;
+  font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  overflow-x: hidden;
+}
+
+/* Efecto Lighting dinámico en botones principales */
+.btn-lighting {
+  position: relative;
+  overflow: hidden;
+  background: linear-gradient(135deg, #16a34a 0%, #15803d 50%, #4d7c0f 100%);
+  color: #ffffff;
+  transition: transform 0.2s ease, box-shadow 0.25s ease;
+  box-shadow: 0 4px 14px rgba(22, 163, 74, 0.32);
+}
+
+.btn-lighting::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  left: -120%;
+  width: 65%;
+  height: 100%;
+  background: linear-gradient(
+    120deg,
+    transparent 0%,
+    rgba(255, 255, 255, 0.45) 50%,
+    transparent 100%
+  );
+  transform: skewX(-22deg);
+  transition: left 0.65s ease;
+  pointer-events: none;
+}
+
+.btn-lighting:hover {
+  transform: translateY(-1px);
+  box-shadow: 0 0 22px rgba(74, 222, 128, 0.65), 0 6px 18px rgba(21, 128, 61, 0.35);
+}
+
+.btn-lighting:hover::before {
+  left: 140%;
+}
+
+.btn-lighting-amber {
+  position: relative;
+  overflow: hidden;
+  background: linear-gradient(135deg, #f59e0b 0%, #d97706 60%, #b45309 100%);
+  color: #ffffff;
+  transition: transform 0.2s ease, box-shadow 0.25s ease;
+  box-shadow: 0 4px 14px rgba(217, 119, 6, 0.28);
+}
+
+.btn-lighting-amber::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  left: -120%;
+  width: 65%;
+  height: 100%;
+  background: linear-gradient(
+    120deg,
+    transparent 0%,
+    rgba(255, 255, 255, 0.4) 50%,
+    transparent 100%
+  );
+  transform: skewX(-22deg);
+  transition: left 0.65s ease;
+  pointer-events: none;
+}
+
+.btn-lighting-amber:hover {
+  transform: translateY(-1px);
+  box-shadow: 0 0 20px rgba(251, 191, 36, 0.6), 0 6px 16px rgba(180, 83, 9, 0.3);
+}
+
+.btn-lighting-amber:hover::before {
+  left: 140%;
+}
+
+/* Aislamiento estricto Zero-Overlap para mapas Leaflet */
+.leaflet-container-isolated {
+  isolation: isolate;
+  z-index: 10;
+  position: relative;
+}
+
+.leaflet-container {
+  font-family: inherit;
+  z-index: 1;
+}

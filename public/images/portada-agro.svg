@@ -1,0 +1,51 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 1200" preserveAspectRatio="xMidYMid slice">
+  <defs>
+    <linearGradient id="sky" x1="0" y1="0" x2="0.8" y2="1">
+      <stop offset="0%" stop-color="#064E3B"/>
+      <stop offset="45%" stop-color="#14532D"/>
+      <stop offset="100%" stop-color="#1A2E05"/>
+    </linearGradient>
+    <radialGradient id="sun" cx="72%" cy="22%" r="38%">
+      <stop offset="0%" stop-color="#FDE047" stop-opacity="0.55"/>
+      <stop offset="50%" stop-color="#84CC16" stop-opacity="0.18"/>
+      <stop offset="100%" stop-color="#064E3B" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="hill1" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#15803D"/>
+      <stop offset="100%" stop-color="#064E3B"/>
+    </linearGradient>
+    <linearGradient id="hill2" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#4D7C0F"/>
+      <stop offset="100%" stop-color="#14532D"/>
+    </linearGradient>
+    <linearGradient id="hill3" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#166534"/>
+      <stop offset="100%" stop-color="#052E16"/>
+    </linearGradient>
+  </defs>
+  <rect width="1200" height="1200" fill="url(#sky)"/>
+  <rect width="1200" height="1200" fill="url(#sun)"/>
+  <!-- Montañas andinas y valles venezolanos -->
+  <path d="M0 560 Q220 420 460 510 T920 470 T1200 540 L1200 1200 L0 1200 Z" fill="url(#hill1)" opacity="0.72"/>
+  <path d="M0 690 Q310 560 620 670 T1200 620 L1200 1200 L0 1200 Z" fill="url(#hill2)" opacity="0.85"/>
+  <path d="M0 840 Q280 760 580 830 T1200 790 L1200 1200 L0 1200 Z" fill="url(#hill3)"/>
+  <!-- Surcos agrícolas estilizados -->
+  <g stroke="#A3E635" stroke-opacity="0.16" stroke-width="4" fill="none">
+    <path d="M-40 900 Q300 820 640 895 T1240 860"/>
+    <path d="M-40 955 Q300 875 640 950 T1240 915"/>
+    <path d="M-40 1010 Q300 930 640 1005 T1240 970"/>
+    <path d="M-40 1065 Q300 985 640 1060 T1240 1025"/>
+    <path d="M-40 1120 Q300 1040 640 1115 T1240 1080"/>
+  </g>
+  <!-- Puntos GPS luminosos en el territorio -->
+  <g>
+    <circle cx="280" cy="700" r="18" fill="#16A34A" fill-opacity="0.28"/>
+    <circle cx="280" cy="700" r="7" fill="#4ADE80"/>
+    <circle cx="540" cy="640" r="20" fill="#EA580C" fill-opacity="0.32"/>
+    <circle cx="540" cy="640" r="7" fill="#FB923C"/>
+    <circle cx="820" cy="720" r="18" fill="#DC2626" fill-opacity="0.32"/>
+    <circle cx="820" cy="720" r="7" fill="#F87171"/>
+    <circle cx="960" cy="610" r="16" fill="#D97706" fill-opacity="0.32"/>
+    <circle cx="960" cy="610" r="6" fill="#FBBF24"/>
+  </g>
+</svg>
