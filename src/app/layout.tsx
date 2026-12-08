@@ -2,6 +2,7 @@ import type { Metadata } from 'next';
 import './globals.css';
 import 'leaflet/dist/leaflet.css';
 import Navbar from '@/components/Navbar';
+import VisitTracker from '@/components/VisitTracker';
 import { getCurrentUser } from '@/lib/auth';
 
 export const metadata: Metadata = {
@@ -20,6 +21,7 @@ export default async function RootLayout({
   return (
     <html lang="es">
       <body className="min-h-screen bg-[#F6FAF7] text-[#14261C] antialiased">
+        <VisitTracker />
         {user ? (
           <>
             <Navbar

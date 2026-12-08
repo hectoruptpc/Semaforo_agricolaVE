@@ -18,7 +18,10 @@ import {
   Phone,
   Calendar,
   Scale,
+  Lock,
 } from 'lucide-react';
+import UpgradePlanModal from './UpgradePlanModal';
+import { tieneSuscripcionActiva } from '@/lib/permissions';
 import type {
   PublicacionEnriquecida,
   RubroSemaforoResumen,
@@ -88,7 +91,16 @@ export default function AgroFeed({
   const [uploading, setUploading] = useState(false);
 
   const [toast, setToast] = useState<string | null>(null);
+  const [upgradeOpen, setUpgradeOpen] = useState(false);
+  const [upgradeReason, setUpgradeReason] = useState<string | null>(null);
   const [isPending, startTransition] = useTransition();
+
+  const isPaidUser = tieneSuscripcionActiva(currentUser);
+
+  const openUpgrade = (reason: string) => {
+    setUpgradeReason(reason);
+    setUpgradeOpen(true);
+  };
 
   const showToast = (msg: string) => {
     setToast(msg);
@@ -482,21 +494,36 @@ export default function AgroFeed({
               )}
 
               <div className="flex flex-wrap items-center justify-between gap-3 pt-2 border-t border-[#DCECE1]">
-                <label className="inline-flex items-center gap-2 px-3.5 py-2 rounded-xl border border-[#DCECE1] bg-[#F6FAF7] hover:bg-emerald-50 text-emerald-800 text-xs font-semibold cursor-pointer">
-                  {uploading ? (
-                    <Loader2 className="w-4 h-4 animate-spin" />
-                  ) : (
-                    <ImagePlus className="w-4 h-4" />
-                  )}
-                  <span>{uploading ? 'Subiendo...' : 'Subir Foto / Video'}</span>
-                  <input
-                    type="file"
-                    accept="image/*,video/*"
-                    onChange={handleFileChange}
-                    className="hidden"
-                    disabled={uploading}
-                  />
-                </label>
+                {isPaidUser ? (
+                  <label className="inline-flex items-center gap-2 px-3.5 py-2 rounded-xl border border-[#DCECE1] bg-[#F6FAF7] hover:bg-emerald-50 text-emerald-800 text-xs font-semibold cursor-pointer">
+                    {uploading ? (
+                      <Loader2 className="w-4 h-4 animate-spin" />
+                    ) : (
+                      <ImagePlus className="w-4 h-4" />
+                    )}
+                    <span>{uploading ? 'Subiendo...' : 'Subir Foto / Video'}</span>
+                    <input
+                      type="file"
+                      accept="image/*,video/*"
+                      onChange={handleFileChange}
+                      className="hidden"
+                      disabled={uploading}
+                    />
+                  </label>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() =>
+                      openUpgrade(
+                        'La carga de fotos y videos de campo está bloqueada en el Plan Gratuito.'
+                      )
+                    }
+                    className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl border border-amber-300 bg-amber-50 text-amber-900 text-xs font-bold cursor-pointer"
+                  >
+                    <Lock className="w-3.5 h-3.5" />
+                    <span>Foto / Video (Plan PRO)</span>
+                  </button>
+                )}
 
                 <button
                   type="submit"
@@ -721,19 +748,33 @@ export default function AgroFeed({
                             );
                             return;
                           }
+                          if (!isPaidUser) {
+                            openUpgrade(
+                              'El contacto directo ("Me Interesa", teléfono y WhatsApp) requiere Plan PRO o Empresarial.'
+                            );
+                            return;
+                          }
                           setInterestTarget(post);
                         }}
                         className={`px-4 py-2 rounded-xl text-xs font-bold flex items-center gap-1.5 cursor-pointer ${
-                          post.usuarioInteresado
-                            ? 'bg-emerald-100 text-emerald-800 border border-emerald-300'
-                            : 'btn-lighting'
+                          !isPaidUser
+                            ? 'bg-amber-50 text-amber-900 border border-amber-300 hover:bg-amber-100'
+                            : post.usuarioInteresado
+                              ? 'bg-emerald-100 text-emerald-800 border border-emerald-300'
+                              : 'btn-lighting'
                         }`}
                       >
-                        <HeartHandshake className="w-4 h-4" />
+                        {!isPaidUser ? (
+                          <Lock className="w-3.5 h-3.5" />
+                        ) : (
+                          <HeartHandshake className="w-4 h-4" />
+                        )}
                         <span>
-                          {post.usuarioInteresado
-                            ? `Interés registrado (${post.totalInteresados})`
-                            : `Me Interesa (${post.totalInteresados})`}
+                          {!isPaidUser
+                            ? 'Me Interesa (PRO)'
+                            : post.usuarioInteresado
+                              ? `Interés registrado (${post.totalInteresados})`
+                              : `Me Interesa (${post.totalInteresados})`}
                         </span>
                       </button>
                     )}
@@ -777,33 +818,53 @@ export default function AgroFeed({
                       )}
 
                       {currentUser ? (
-                        <div className="flex gap-2">
-                          <input
-                            type="text"
-                            value={commentDrafts[post.id] || ''}
-                            onChange={(e) =>
-                              setCommentDrafts((prev) => ({
-                                ...prev,
-                                [post.id]: e.target.value,
-                              }))
-                            }
-                            onKeyDown={(e) => {
-                              if (e.key === 'Enter') {
-                                e.preventDefault();
-                                handleEnviarComentario(post.id);
+                        isPaidUser ? (
+                          <div className="flex gap-2">
+                            <input
+                              type="text"
+                              value={commentDrafts[post.id] || ''}
+                              onChange={(e) =>
+                                setCommentDrafts((prev) => ({
+                                  ...prev,
+                                  [post.id]: e.target.value,
+                                }))
                               }
-                            }}
-                            placeholder="Escribe una consulta sobre calidad, flete o disponibilidad..."
-                            className="flex-1 px-3 py-2 rounded-xl border border-[#DCECE1] bg-white text-xs focus:outline-none focus:ring-2 focus:ring-emerald-500"
-                          />
-                          <button
-                            onClick={() => handleEnviarComentario(post.id)}
-                            disabled={isPending}
-                            className="btn-lighting px-3.5 py-2 rounded-xl text-xs font-bold cursor-pointer"
-                          >
-                            Enviar
-                          </button>
-                        </div>
+                              onKeyDown={(e) => {
+                                if (e.key === 'Enter') {
+                                  e.preventDefault();
+                                  handleEnviarComentario(post.id);
+                                }
+                              }}
+                              placeholder="Escribe una consulta sobre calidad, flete o disponibilidad..."
+                              className="flex-1 px-3 py-2 rounded-xl border border-[#DCECE1] bg-white text-xs focus:outline-none focus:ring-2 focus:ring-emerald-500"
+                            />
+                            <button
+                              onClick={() => handleEnviarComentario(post.id)}
+                              disabled={isPending}
+                              className="btn-lighting px-3.5 py-2 rounded-xl text-xs font-bold cursor-pointer"
+                            >
+                              Enviar
+                            </button>
+                          </div>
+                        ) : (
+                          <div className="flex flex-wrap items-center justify-between gap-2 p-3 rounded-xl bg-amber-50 border border-amber-200 text-xs text-amber-900">
+                            <span className="inline-flex items-center gap-1.5 font-semibold">
+                              <Lock className="w-3.5 h-3.5 shrink-0" />
+                              Comentar en el feed requiere Plan PRO o Empresarial.
+                            </span>
+                            <button
+                              type="button"
+                              onClick={() =>
+                                openUpgrade(
+                                  'Participar en la sección de comentarios está reservado para Plan PRO y Empresarial.'
+                                )
+                              }
+                              className="btn-lighting-amber px-3 py-1.5 rounded-lg text-[11px] font-bold cursor-pointer"
+                            >
+                              Mejorar Plan
+                            </button>
+                          </div>
+                        )
                       ) : (
                         <p className="text-xs text-slate-500">
                           <Link
@@ -864,20 +925,39 @@ export default function AgroFeed({
           <div className="bg-gradient-to-br from-emerald-800 to-lime-700 text-white rounded-2xl p-5 shadow-sm space-y-2.5">
             <div className="flex items-center gap-2">
               <Crown className="w-5 h-5 text-amber-300 shrink-0" />
-              <h3 className="font-bold text-sm">Plan Agricultor PRO Verificado</h3>
+              <h3 className="font-bold text-sm">
+                {isPaidUser ? 'Tu Plan Verificado Activo' : 'Desbloquea Plan PRO / Empresarial'}
+              </h3>
             </div>
             <p className="text-xs text-emerald-50 leading-relaxed">
-              Destaca tus cosechas en el feed principal, obtén sello verificado y prioridad en recomendaciones GPS para mayoristas.
+              {isPaidUser
+                ? 'Disfrutas de GPS exacto, contacto directo, comentarios, fotos/videos y prioridad en el feed.'
+                : 'Activa ubicación GPS exacta, contacto directo, comentarios, fotos/videos y prioridad en recomendaciones.'}
             </p>
-            <Link
-              href={currentUser ? '/perfil' : '/login'}
-              className="inline-block mt-1 px-4 py-2 rounded-xl bg-white text-emerald-900 font-bold text-xs hover:bg-emerald-50 transition-colors"
+            <button
+              type="button"
+              onClick={() =>
+                openUpgrade(
+                  isPaidUser
+                    ? 'Renueva o sube a Plan Empresarial mediante transferencia bancaria.'
+                    : 'Elige Plan PRO ($19.99/mes) o Empresarial ($49.00/mes) para desbloquear todas las funciones.'
+                )
+              }
+              className="inline-block mt-1 px-4 py-2 rounded-xl bg-white text-emerald-900 font-bold text-xs hover:bg-emerald-50 transition-colors cursor-pointer"
             >
-              Ver estado de suscripción
-            </Link>
+              Mejorar Plan
+            </button>
           </div>
         </aside>
       </div>
+
+      {/* MODAL MEJORAR PLAN + TRANSFERENCIA BANCARIA (z-50) */}
+      <UpgradePlanModal
+        open={upgradeOpen}
+        onClose={() => setUpgradeOpen(false)}
+        currentPlan={currentUser?.planSuscripcion}
+        reason={upgradeReason}
+      />
 
       {/* MODAL CALIFICAR (z-50 Zero-Overlap) */}
       {ratingTarget && (

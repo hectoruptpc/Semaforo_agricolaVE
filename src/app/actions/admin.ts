@@ -9,9 +9,13 @@ import {
   publicaciones,
   comentarios,
   calificaciones,
+  cuentasBancarias,
+  pagosTransferencias,
 } from '@/db/schema';
 import { eq } from 'drizzle-orm';
 import { getCurrentUser } from '@/lib/auth';
+import { PRECIOS_PLANES } from '@/lib/permissions';
+import { enviarCorreoNotificacion } from '@/lib/notifications';
 
 async function requireSuperAdmin() {
   const user = await getCurrentUser();
@@ -30,7 +34,7 @@ function revalidateAll() {
   revalidatePath('/perfil');
 }
 
-// --- PESTAÑA 1: CONTROL DE SUSCRIPCIONES MENSUALES ---
+// --- CONTROL DE SUSCRIPCIONES MENSUALES ---
 
 export async function renovarSuscripcionAction(userId: string) {
   await requireSuperAdmin();
@@ -86,7 +90,7 @@ export async function suspenderActivarSuscripcionAction(
   return { ok: true };
 }
 
-// --- PESTAÑA 2: CRUD USUARIOS ---
+// --- CRUD USUARIOS ---
 
 export async function adminCrearUsuarioAction(input: {
   name: string;
@@ -167,7 +171,7 @@ export async function adminEliminarUsuarioAction(id: string) {
   return { ok: true };
 }
 
-// --- PESTAÑA 3: CRUD RUBROS Y SIEMBRAS GPS ---
+// --- CRUD RUBROS Y SIEMBRAS GPS ---
 
 export async function adminCrearRubroAction(input: {
   nombre: string;
@@ -291,7 +295,7 @@ export async function adminEliminarSiembraAction(id: string) {
   return { ok: true };
 }
 
-// --- PESTAÑA 4: MODERACIÓN TOTAL ---
+// --- MODERACIÓN TOTAL ---
 
 export async function adminActualizarPublicacionAction(input: {
   id: string;
@@ -354,6 +358,159 @@ export async function adminEliminarCalificacionAction(id: string) {
       .set({ promedioEstrellas, totalResenas })
       .where(eq(users.id, cal.agricultorId));
   }
+
+  revalidateAll();
+  return { ok: true };
+}
+
+// --- CUENTAS BANCARIAS RECEPTORAS (CRUD) ---
+
+export async function adminCrearCuentaBancariaAction(input: {
+  banco: string;
+  tipoCuenta: string;
+  numeroCuenta: string;
+  titular: string;
+  rifCedula: string;
+  pagoMovilTelefono?: string;
+  moneda: string;
+  tasaReferencial?: string;
+}) {
+  await requireSuperAdmin();
+  const id = `cta-${Date.now()}-${Math.random().toString(36).slice(2, 5)}`;
+  await db.insert(cuentasBancarias).values({
+    id,
+    banco: input.banco.trim(),
+    tipoCuenta: input.tipoCuenta.trim(),
+    numeroCuenta: input.numeroCuenta.trim(),
+    titular: input.titular.trim(),
+    rifCedula: input.rifCedula.trim(),
+    pagoMovilTelefono: input.pagoMovilTelefono?.trim() || null,
+    moneda: input.moneda.trim() || 'VES / USD',
+    tasaReferencial: input.tasaReferencial?.trim() || null,
+    activa: true,
+  });
+  revalidateAll();
+  return { ok: true, id };
+}
+
+export async function adminActualizarCuentaBancariaAction(input: {
+  id: string;
+  banco: string;
+  tipoCuenta: string;
+  numeroCuenta: string;
+  titular: string;
+  rifCedula: string;
+  pagoMovilTelefono?: string;
+  moneda: string;
+  tasaReferencial?: string;
+  activa: boolean;
+}) {
+  await requireSuperAdmin();
+  await db
+    .update(cuentasBancarias)
+    .set({
+      banco: input.banco.trim(),
+      tipoCuenta: input.tipoCuenta.trim(),
+      numeroCuenta: input.numeroCuenta.trim(),
+      titular: input.titular.trim(),
+      rifCedula: input.rifCedula.trim(),
+      pagoMovilTelefono: input.pagoMovilTelefono?.trim() || null,
+      moneda: input.moneda.trim(),
+      tasaReferencial: input.tasaReferencial?.trim() || null,
+      activa: input.activa,
+    })
+    .where(eq(cuentasBancarias.id, input.id));
+  revalidateAll();
+  return { ok: true };
+}
+
+export async function adminToggleCuentaBancariaAction(
+  id: string,
+  activa: boolean
+) {
+  await requireSuperAdmin();
+  await db
+    .update(cuentasBancarias)
+    .set({ activa })
+    .where(eq(cuentasBancarias.id, id));
+  revalidateAll();
+  return { ok: true };
+}
+
+export async function adminEliminarCuentaBancariaAction(id: string) {
+  await requireSuperAdmin();
+  await db.delete(cuentasBancarias).where(eq(cuentasBancarias.id, id));
+  revalidateAll();
+  return { ok: true };
+}
+
+// --- PAGOS POR VERIFICAR (TRANSFERENCIAS BANCARIAS) ---
+
+export async function adminAprobarPagoAction(pagoId: string) {
+  await requireSuperAdmin();
+  const [pago] = await db
+    .select()
+    .from(pagosTransferencias)
+    .where(eq(pagosTransferencias.id, pagoId))
+    .limit(1);
+
+  if (!pago) return { error: 'Pago no encontrado.' };
+
+  const vencimiento = new Date();
+  vencimiento.setDate(vencimiento.getDate() + 30);
+  const fechaVencimiento = vencimiento.toISOString().slice(0, 10);
+  const montoPlan = PRECIOS_PLANES[pago.planSolicitado];
+
+  await db
+    .update(pagosTransferencias)
+    .set({
+      estado: 'APROBADO',
+      notaAdmin: 'Transferencia verificada y plan activado por 30 días.',
+    })
+    .where(eq(pagosTransferencias.id, pagoId));
+
+  await db
+    .update(users)
+    .set({
+      planSuscripcion: pago.planSolicitado,
+      estadoSuscripcion: 'ACTIVA',
+      fechaVencimientoSuscripcion: fechaVencimiento,
+      montoMensualUsd: montoPlan,
+    })
+    .where(eq(users.id, pago.usuarioId));
+
+  const [usuario] = await db
+    .select()
+    .from(users)
+    .where(eq(users.id, pago.usuarioId))
+    .limit(1);
+
+  if (usuario) {
+    await enviarCorreoNotificacion({
+      destinatarioEmail: usuario.email,
+      forzarEnvio: true,
+      asunto: `¡Tu ${pago.planSolicitado === 'EMPRESARIAL' ? 'Plan Empresarial' : 'Plan PRO Mensual'} ha sido activado!`,
+      mensajeHtml: `<p>Hola <strong>${usuario.name}</strong>, aprobamos tu transferencia (Ref: ${pago.numeroReferencia}). Tu suscripción estará activa hasta el <strong>${fechaVencimiento}</strong> con acceso total a GPS exacto, contacto directo, comentarios y multimedia.</p>`,
+    });
+  }
+
+  revalidateAll();
+  return { ok: true, fechaVencimiento };
+}
+
+export async function adminRechazarPagoAction(
+  pagoId: string,
+  notaAdmin?: string
+) {
+  await requireSuperAdmin();
+  await db
+    .update(pagosTransferencias)
+    .set({
+      estado: 'RECHAZADO',
+      notaAdmin:
+        notaAdmin?.trim() || 'Referencia bancaria no encontrada o monto incompleto.',
+    })
+    .where(eq(pagosTransferencias.id, pagoId));
 
   revalidateAll();
   return { ok: true };

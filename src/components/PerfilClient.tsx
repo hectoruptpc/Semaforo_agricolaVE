@@ -20,7 +20,10 @@ import {
   Sparkles,
   Tractor,
   SlidersHorizontal,
+  Lock,
 } from 'lucide-react';
+import UpgradePlanModal from './UpgradePlanModal';
+import { tieneSuscripcionActiva } from '@/lib/permissions';
 import type { User } from '@/db/schema';
 import type { RubroSemaforoResumen, SiembraEnriquecida } from '@/lib/queries';
 import {
@@ -107,7 +110,15 @@ export default function PerfilClient({
   const [colorElegido, setColorElegido] = useState<'AUTO' | ColorSemaforo4>('AUTO');
 
   const [toast, setToast] = useState<string | null>(null);
+  const [upgradeOpen, setUpgradeOpen] = useState(false);
+  const [upgradeReason, setUpgradeReason] = useState<string | null>(null);
   const [isPending, startTransition] = useTransition();
+
+  const isPaidUser = tieneSuscripcionActiva(user);
+  const openUpgrade = (reason: string) => {
+    setUpgradeReason(reason);
+    setUpgradeOpen(true);
+  };
 
   const showToast = (msg: string) => {
     setToast(msg);
@@ -392,21 +403,52 @@ export default function PerfilClient({
               </div>
             </div>
 
-            <button
-              type="button"
-              onClick={detectarMiUbicacionGps}
-              disabled={locating}
-              className="self-start md:self-center shrink-0 px-4 py-2.5 rounded-xl bg-white text-emerald-900 hover:bg-emerald-50 text-xs font-bold flex items-center gap-2 shadow-sm cursor-pointer disabled:opacity-60"
-            >
-              {locating ? (
-                <Loader2 className="w-4 h-4 animate-spin" />
-              ) : (
-                <LocateFixed className="w-4 h-4 text-emerald-700" />
-              )}
-              <span>
-                {locating ? 'Detectando ubicación...' : 'Detectar mi Ubicación GPS'}
-              </span>
-            </button>
+            <div className="flex flex-wrap items-center gap-2 self-start md:self-center shrink-0">
+              <button
+                type="button"
+                onClick={() =>
+                  openUpgrade(
+                    isPaidUser
+                      ? 'Renueva o cambia tu plan mediante transferencia bancaria.'
+                      : 'Desbloquea GPS exacto, contacto directo, comentarios, fotos/videos y correos de respuesta.'
+                  )
+                }
+                className="btn-lighting-amber px-4 py-2.5 rounded-xl text-xs font-bold flex items-center gap-1.5 cursor-pointer"
+              >
+                <Crown className="w-4 h-4" />
+                <span>Mejorar Plan</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => {
+                  if (!isPaidUser) {
+                    openUpgrade(
+                      'Suministrar coordenadas GPS exactas de tu finca o hacienda requiere Plan PRO o Empresarial.'
+                    );
+                    return;
+                  }
+                  detectarMiUbicacionGps();
+                }}
+                disabled={locating}
+                className="px-4 py-2.5 rounded-xl bg-white text-emerald-900 hover:bg-emerald-50 text-xs font-bold flex items-center gap-2 shadow-sm cursor-pointer disabled:opacity-60"
+              >
+                {locating ? (
+                  <Loader2 className="w-4 h-4 animate-spin" />
+                ) : !isPaidUser ? (
+                  <Lock className="w-4 h-4 text-amber-600" />
+                ) : (
+                  <LocateFixed className="w-4 h-4 text-emerald-700" />
+                )}
+                <span>
+                  {locating
+                    ? 'Detectando ubicación...'
+                    : !isPaidUser
+                      ? 'GPS Exacto (PRO)'
+                      : 'Detectar mi Ubicación GPS'}
+                </span>
+              </button>
+            </div>
           </div>
 
           {/* KPIs Productivos del Agricultor */}
@@ -1094,6 +1136,12 @@ export default function PerfilClient({
           )}
         </div>
       )}
+      <UpgradePlanModal
+        open={upgradeOpen}
+        onClose={() => setUpgradeOpen(false)}
+        currentPlan={user.planSuscripcion}
+        reason={upgradeReason}
+      />
     </div>
   );
 }

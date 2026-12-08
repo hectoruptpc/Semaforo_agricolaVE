@@ -9,9 +9,12 @@ import {
   comentarios,
   calificaciones,
   interesesComerciales,
+  pagosTransferencias,
 } from '@/db/schema';
 import { eq, and } from 'drizzle-orm';
 import { getCurrentUser } from '@/lib/auth';
+import { tieneSuscripcionActiva } from '@/lib/permissions';
+import { enviarCorreoNotificacion } from '@/lib/notifications';
 
 export async function crearPublicacionAction(input: {
   titulo: string;
@@ -33,6 +36,15 @@ export async function crearPublicacionAction(input: {
     return { error: 'Título y descripción son obligatorios.' };
   }
 
+  const esPago = tieneSuscripcionActiva(user);
+  if (!esPago && input.mediaUrl) {
+    return {
+      error:
+        'La carga de imágenes y videos está bloqueada en el Plan Gratuito. Mejora a Plan PRO o Empresarial.',
+      requiresUpgrade: true,
+    };
+  }
+
   await ensureDbReady();
   const id = `pub-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
   await db.insert(publicaciones).values({
@@ -41,8 +53,8 @@ export async function crearPublicacionAction(input: {
     siembraId: input.siembraId || null,
     titulo,
     contenido,
-    mediaUrl: input.mediaUrl || null,
-    mediaTipo: input.mediaTipo || 'NINGUNO',
+    mediaUrl: esPago ? input.mediaUrl || null : null,
+    mediaTipo: esPago ? input.mediaTipo || 'NINGUNO' : 'NINGUNO',
     etapaCultivo: input.etapaCultivo || 'CRECIMIENTO',
   });
 
@@ -57,6 +69,13 @@ export async function crearComentarioAction(input: {
 }) {
   const user = await getCurrentUser();
   if (!user) return { error: 'Debes iniciar sesión para comentar.' };
+  if (!tieneSuscripcionActiva(user)) {
+    return {
+      error:
+        'Comentar e interactuar en el feed requiere Plan PRO o Empresarial activo.',
+      requiresUpgrade: true,
+    };
+  }
 
   const texto = input.texto.trim();
   if (!texto) return { error: 'Escribe un comentario antes de enviar.' };
@@ -69,6 +88,28 @@ export async function crearComentarioAction(input: {
     autorId: user.id,
     texto,
   });
+
+  // Notificación por correo solo si el autor de la publicación tiene plan PRO/Empresarial activo
+  const [pub] = await db
+    .select()
+    .from(publicaciones)
+    .where(eq(publicaciones.id, input.publicacionId))
+    .limit(1);
+  if (pub && pub.autorId !== user.id) {
+    const [autor] = await db
+      .select()
+      .from(users)
+      .where(eq(users.id, pub.autorId))
+      .limit(1);
+    if (autor) {
+      await enviarCorreoNotificacion({
+        destinatarioEmail: autor.email,
+        destinatarioPermisos: autor,
+        asunto: `Nuevo comentario en "${pub.titulo}"`,
+        mensajeHtml: `<p><strong>${user.name}</strong> comentó en tu publicación:</p><blockquote>${texto}</blockquote>`,
+      });
+    }
+  }
 
   revalidatePath('/');
   revalidatePath('/admin');
@@ -147,6 +188,13 @@ export async function registrarInteresAction(input: {
   if (user.role !== 'COMERCIANTE' && user.role !== 'SUPER_ADMIN') {
     return { error: 'Esta acción está disponible para perfiles de Comerciante.' };
   }
+  if (!tieneSuscripcionActiva(user)) {
+    return {
+      error:
+        'El contacto directo ("Me Interesa") está bloqueado en el Plan Gratuito. Mejora a Plan PRO o Empresarial.',
+      requiresUpgrade: true,
+    };
+  }
 
   await ensureDbReady();
 
@@ -166,16 +214,32 @@ export async function registrarInteresAction(input: {
   }
 
   const id = `int-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
+  const msg =
+    input.mensajeInicial?.trim() ||
+    'Me interesa coordinar compra y logística de este lote.';
   await db.insert(interesesComerciales).values({
     id,
     comercianteId: user.id,
     agricultorId: input.agricultorId,
     siembraId: input.siembraId || null,
     estadoInteres: 'INTERESADO',
-    mensajeInicial:
-      input.mensajeInicial?.trim() ||
-      'Me interesa coordinar compra y logística de este lote.',
+    mensajeInicial: msg,
   });
+
+  // Notificación por correo solo si el agricultor tiene plan PRO/Empresarial activo
+  const [agricultor] = await db
+    .select()
+    .from(users)
+    .where(eq(users.id, input.agricultorId))
+    .limit(1);
+  if (agricultor) {
+    await enviarCorreoNotificacion({
+      destinatarioEmail: agricultor.email,
+      destinatarioPermisos: agricultor,
+      asunto: `Nuevo interés comercial de ${user.name}`,
+      mensajeHtml: `<p><strong>${user.name}</strong> marcó "Me Interesa" en tu lote:</p><p>${msg}</p>`,
+    });
+  }
 
   revalidatePath('/');
   revalidatePath('/mapa');
@@ -211,6 +275,7 @@ export async function registrarSiembraGpsAction(input: {
   }
 
   await ensureDbReady();
+  const esPago = tieneSuscripcionActiva(user);
   const id = `siembra-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
   await db.insert(siembrasGps).values({
     id,
@@ -219,8 +284,9 @@ export async function registrarSiembraGpsAction(input: {
     nombreParcela: input.nombreParcela.trim(),
     estado: input.estado,
     municipio: input.municipio.trim() || 'Centro',
-    latitud: Number(input.latitud),
-    longitud: Number(input.longitud),
+    // Plan gratuito guarda coordenada aproximada territorial (sin pin exacto de finca)
+    latitud: esPago ? Number(input.latitud) : Number(Number(input.latitud).toFixed(1)),
+    longitud: esPago ? Number(input.longitud) : Number(Number(input.longitud).toFixed(1)),
     hectareas: Number(input.hectareas),
     toneladasEstimadas: Number(input.toneladasEstimadas),
     precioEstimadoUsdKg: Number(input.precioEstimadoUsdKg),
@@ -378,4 +444,48 @@ export async function registrarUsuarioDemoAction(input: {
 
   revalidatePath('/admin');
   return { ok: true, id, email };
+}
+
+export async function reportarPagoTransferenciaAction(input: {
+  cuentaBancariaId: string;
+  planSolicitado: 'PRO_MENSUAL' | 'EMPRESARIAL';
+  bancoEmisor: string;
+  numeroReferencia: string;
+  fechaTransferencia: string;
+  montoTransferido: number;
+  comprobanteUrl?: string | null;
+}) {
+  const user = await getCurrentUser();
+  if (!user) return { error: 'Debes iniciar sesión para reportar un pago.' };
+
+  if (
+    !input.cuentaBancariaId ||
+    !input.bancoEmisor.trim() ||
+    !input.numeroReferencia.trim() ||
+    !input.fechaTransferencia
+  ) {
+    return {
+      error:
+        'Completa la cuenta destino, banco emisor, número de referencia y fecha.',
+    };
+  }
+
+  await ensureDbReady();
+  const id = `pago-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
+  await db.insert(pagosTransferencias).values({
+    id,
+    usuarioId: user.id,
+    cuentaBancariaId: input.cuentaBancariaId,
+    planSolicitado: input.planSolicitado,
+    bancoEmisor: input.bancoEmisor.trim(),
+    numeroReferencia: input.numeroReferencia.trim(),
+    fechaTransferencia: input.fechaTransferencia,
+    montoTransferido: Number(input.montoTransferido),
+    comprobanteUrl: input.comprobanteUrl || null,
+    estado: 'PENDIENTE_VERIFICACION',
+  });
+
+  revalidatePath('/perfil');
+  revalidatePath('/admin');
+  return { ok: true, id };
 }

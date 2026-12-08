@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server';
 import { writeFile, mkdir } from 'fs/promises';
 import path from 'path';
 import { getCurrentUser } from '@/lib/auth';
+import { tieneSuscripcionActiva } from '@/lib/permissions';
 
 export async function POST(req: Request) {
   const user = await getCurrentUser();
@@ -11,6 +12,18 @@ export async function POST(req: Request) {
 
   try {
     const formData = await req.formData();
+    const purpose = String(formData.get('purpose') || 'media');
+
+    if (purpose !== 'comprobante' && !tieneSuscripcionActiva(user)) {
+      return NextResponse.json(
+        {
+          error:
+            'La subida de imágenes y videos requiere Plan PRO o Empresarial activo.',
+        },
+        { status: 403 }
+      );
+    }
+
     const file = formData.get('file');
     if (!file || !(file instanceof File)) {
       return NextResponse.json({ error: 'Archivo requerido' }, { status: 400 });

@@ -9,6 +9,7 @@ import {
   SEED_COMENTARIOS,
   SEED_CALIFICACIONES,
   SEED_INTERESES,
+  SEED_CUENTAS_BANCARIAS,
 } from './seed-data';
 import { count, eq } from 'drizzle-orm';
 
@@ -108,6 +109,45 @@ async function bootstrapDatabase() {
       mensaje_inicial TEXT,
       created_at INTEGER
     );`,
+    `CREATE TABLE IF NOT EXISTS visitas_usuarios (
+      id TEXT PRIMARY KEY NOT NULL,
+      usuario_id TEXT REFERENCES users(id) ON DELETE SET NULL,
+      rol TEXT NOT NULL DEFAULT 'VISITANTE',
+      plan_actual TEXT NOT NULL DEFAULT 'NINGUNO',
+      ruta_visitada TEXT NOT NULL,
+      estado_gps TEXT,
+      municipio_gps TEXT,
+      ip_hash TEXT,
+      user_agent TEXT,
+      fecha_visita INTEGER
+    );`,
+    `CREATE TABLE IF NOT EXISTS cuentas_bancarias (
+      id TEXT PRIMARY KEY NOT NULL,
+      banco TEXT NOT NULL,
+      tipo_cuenta TEXT NOT NULL,
+      numero_cuenta TEXT NOT NULL,
+      titular TEXT NOT NULL,
+      rif_cedula TEXT NOT NULL,
+      pago_movil_telefono TEXT,
+      moneda TEXT NOT NULL DEFAULT 'VES / USD',
+      tasa_referencial TEXT,
+      activa INTEGER NOT NULL DEFAULT 1,
+      created_at INTEGER
+    );`,
+    `CREATE TABLE IF NOT EXISTS pagos_transferencias (
+      id TEXT PRIMARY KEY NOT NULL,
+      usuario_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      cuenta_bancaria_id TEXT NOT NULL REFERENCES cuentas_bancarias(id) ON DELETE CASCADE,
+      plan_solicitado TEXT NOT NULL,
+      banco_emisor TEXT NOT NULL,
+      numero_referencia TEXT NOT NULL,
+      fecha_transferencia TEXT NOT NULL,
+      monto_transferido REAL NOT NULL,
+      comprobante_url TEXT,
+      estado TEXT NOT NULL DEFAULT 'PENDIENTE_VERIFICACION',
+      nota_admin TEXT,
+      created_at INTEGER
+    );`,
   ];
 
   for (const sql of statements) {
@@ -162,6 +202,16 @@ async function bootstrapDatabase() {
           .where(eq(schema.publicaciones.id, p.id));
       }
     }
+  }
+  // Sembrar cuentas bancarias receptoras iniciales si aún no existen
+  const [{ value: cuentasCount }] = await db
+    .select({ value: count() })
+    .from(schema.cuentasBancarias);
+  if (cuentasCount === 0) {
+    await db
+      .insert(schema.cuentasBancarias)
+      .values(SEED_CUENTAS_BANCARIAS)
+      .onConflictDoNothing();
   }
 }
 

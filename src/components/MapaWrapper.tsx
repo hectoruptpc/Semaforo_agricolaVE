@@ -24,6 +24,8 @@ export default function MapaWrapper({
     id: string;
     name: string;
     role: string;
+    planSuscripcion: string;
+    estadoSuscripcion: string;
     latitud: number | null;
     longitud: number | null;
   } | null;

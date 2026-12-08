@@ -132,6 +132,70 @@ export const interesesComerciales = sqliteTable('intereses_comerciales', {
   createdAt: integer('created_at', { mode: 'timestamp' }).$defaultFn(() => new Date()),
 });
 
+export const visitasUsuarios = sqliteTable('visitas_usuarios', {
+  id: text('id').primaryKey(),
+  usuarioId: text('usuario_id').references(() => users.id, {
+    onDelete: 'set null',
+  }),
+  rol: text('rol', {
+    enum: ['VISITANTE', 'AGRICULTOR', 'COMERCIANTE', 'SUPER_ADMIN'],
+  })
+    .default('VISITANTE')
+    .notNull(),
+  planActual: text('plan_actual', {
+    enum: ['GRATUITO', 'PRO_MENSUAL', 'EMPRESARIAL', 'NINGUNO'],
+  })
+    .default('NINGUNO')
+    .notNull(),
+  rutaVisitada: text('ruta_visitada').notNull(),
+  estadoGps: text('estado_gps'),
+  municipioGps: text('municipio_gps'),
+  ipHash: text('ip_hash'),
+  userAgent: text('user_agent'),
+  fechaVisita: integer('fecha_visita', { mode: 'timestamp' }).$defaultFn(
+    () => new Date()
+  ),
+});
+
+export const cuentasBancarias = sqliteTable('cuentas_bancarias', {
+  id: text('id').primaryKey(),
+  banco: text('banco').notNull(),
+  tipoCuenta: text('tipo_cuenta').notNull(),
+  numeroCuenta: text('numero_cuenta').notNull(),
+  titular: text('titular').notNull(),
+  rifCedula: text('rif_cedula').notNull(),
+  pagoMovilTelefono: text('pago_movil_telefono'),
+  moneda: text('moneda').default('VES / USD').notNull(),
+  tasaReferencial: text('tasa_referencial'),
+  activa: integer('activa', { mode: 'boolean' }).default(true).notNull(),
+  createdAt: integer('created_at', { mode: 'timestamp' }).$defaultFn(() => new Date()),
+});
+
+export const pagosTransferencias = sqliteTable('pagos_transferencias', {
+  id: text('id').primaryKey(),
+  usuarioId: text('usuario_id')
+    .notNull()
+    .references(() => users.id, { onDelete: 'cascade' }),
+  cuentaBancariaId: text('cuenta_bancaria_id')
+    .notNull()
+    .references(() => cuentasBancarias.id, { onDelete: 'cascade' }),
+  planSolicitado: text('plan_solicitado', {
+    enum: ['PRO_MENSUAL', 'EMPRESARIAL'],
+  }).notNull(),
+  bancoEmisor: text('banco_emisor').notNull(),
+  numeroReferencia: text('numero_referencia').notNull(),
+  fechaTransferencia: text('fecha_transferencia').notNull(),
+  montoTransferido: real('monto_transferido').notNull(),
+  comprobanteUrl: text('comprobante_url'),
+  estado: text('estado', {
+    enum: ['PENDIENTE_VERIFICACION', 'APROBADO', 'RECHAZADO'],
+  })
+    .default('PENDIENTE_VERIFICACION')
+    .notNull(),
+  notaAdmin: text('nota_admin'),
+  createdAt: integer('created_at', { mode: 'timestamp' }).$defaultFn(() => new Date()),
+});
+
 export type User = typeof users.$inferSelect;
 export type Rubro = typeof rubros.$inferSelect;
 export type SiembraGps = typeof siembrasGps.$inferSelect;
@@ -139,3 +203,6 @@ export type Publicacion = typeof publicaciones.$inferSelect;
 export type Comentario = typeof comentarios.$inferSelect;
 export type Calificacion = typeof calificaciones.$inferSelect;
 export type InteresComercial = typeof interesesComerciales.$inferSelect;
+export type VisitaUsuario = typeof visitasUsuarios.$inferSelect;
+export type CuentaBancaria = typeof cuentasBancarias.$inferSelect;
+export type PagoTransferencia = typeof pagosTransferencias.$inferSelect;

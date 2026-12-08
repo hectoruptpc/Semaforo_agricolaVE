@@ -17,6 +17,9 @@ import {
   X,
   CheckCircle2,
   Star,
+  Receipt,
+  Landmark,
+  Activity,
 } from 'lucide-react';
 import type {
   User,
@@ -25,7 +28,15 @@ import type {
   Publicacion,
   Comentario,
   Calificacion,
+  VisitaUsuario,
+  CuentaBancaria,
+  PagoTransferencia,
 } from '@/db/schema';
+import {
+  AdminPagosTab,
+  AdminCuentasBancariasTab,
+  AdminVisitasTab,
+} from './AdminExtrasTabs';
 import {
   ESTADOS_VENEZUELA,
   ETAPAS_CULTIVO,
@@ -50,7 +61,14 @@ import {
   adminEliminarCalificacionAction,
 } from '@/app/actions/admin';
 
-type TabKey = 'suscripciones' | 'usuarios' | 'agro' | 'moderacion';
+type TabKey =
+  | 'suscripciones'
+  | 'pagos'
+  | 'bancos'
+  | 'visitas'
+  | 'usuarios'
+  | 'agro'
+  | 'moderacion';
 
 export default function AdminDashboard({
   data,
@@ -62,6 +80,9 @@ export default function AdminDashboard({
     publicaciones: Publicacion[];
     comentarios: Comentario[];
     calificaciones: Calificacion[];
+    visitas: VisitaUsuario[];
+    cuentasBancarias: CuentaBancaria[];
+    pagos: PagoTransferencia[];
   };
 }) {
   const [tab, setTab] = useState<TabKey>('suscripciones');
@@ -96,8 +117,9 @@ export default function AdminDashboard({
   const userMap = new Map(data.users.map((u) => [u.id, u]));
   const rubroMap = new Map(data.rubros.map((r) => [r.id, r]));
   const agricultores = data.users.filter((u) => u.role === 'AGRICULTOR');
+  const usuariosSuscripcion = data.users.filter((u) => u.role !== 'SUPER_ADMIN');
 
-  const agricultoresFiltrados = agricultores.filter((u) => {
+  const agricultoresFiltrados = usuariosSuscripcion.filter((u) => {
     const q = searchSub.trim().toLowerCase();
     const matchText =
       !q ||
@@ -110,9 +132,12 @@ export default function AdminDashboard({
     return true;
   });
 
-  const mrrTotal = agricultores
-    .filter((u) => u.estadoSuscripcion !== 'VENCIDA')
+  const mrrTotal = data.users
+    .filter((u) => u.role !== 'SUPER_ADMIN' && u.estadoSuscripcion !== 'VENCIDA')
     .reduce((acc, u) => acc + u.montoMensualUsd, 0);
+  const pagosPendientesCount = data.pagos.filter(
+    (p) => p.estado === 'PENDIENTE_VERIFICACION'
+  ).length;
 
   return (
     <div className="space-y-6">
@@ -166,14 +191,29 @@ export default function AdminDashboard({
             [
               {
                 key: 'suscripciones',
-                label: '1. Suscripciones Mensuales',
+                label: '1. Suscripciones',
                 icon: CreditCard,
               },
-              { key: 'usuarios', label: '2. CRUD Usuarios', icon: Users },
-              { key: 'agro', label: '3. Siembras GPS y Rubros', icon: Sprout },
+              {
+                key: 'pagos',
+                label: `2. Pagos por Verificar${pagosPendientesCount > 0 ? ` (${pagosPendientesCount})` : ''}`,
+                icon: Receipt,
+              },
+              {
+                key: 'bancos',
+                label: '3. Cuentas Bancarias',
+                icon: Landmark,
+              },
+              {
+                key: 'visitas',
+                label: '4. Visitas / Tráfico',
+                icon: Activity,
+              },
+              { key: 'usuarios', label: '5. Usuarios', icon: Users },
+              { key: 'agro', label: '6. Siembras y Rubros', icon: Sprout },
               {
                 key: 'moderacion',
-                label: '4. Moderación Total',
+                label: '7. Moderación',
                 icon: MessageSquareWarning,
               },
             ] as const
@@ -690,6 +730,31 @@ export default function AdminDashboard({
             </section>
           </div>
         </div>
+      )}
+
+      {/* PESTAÑA PAGOS POR VERIFICAR */}
+      {tab === 'pagos' && (
+        <AdminPagosTab
+          pagos={data.pagos}
+          users={data.users}
+          cuentas={data.cuentasBancarias}
+          onToast={showToast}
+          onRefresh={refresh}
+        />
+      )}
+
+      {/* PESTAÑA CUENTAS BANCARIAS RECEPTORAS */}
+      {tab === 'bancos' && (
+        <AdminCuentasBancariasTab
+          cuentas={data.cuentasBancarias}
+          onToast={showToast}
+          onRefresh={refresh}
+        />
+      )}
+
+      {/* PESTAÑA REGISTRO DE VISITAS Y TRÁFICO */}
+      {tab === 'visitas' && (
+        <AdminVisitasTab visitas={data.visitas} users={data.users} />
       )}
 
       {/* MODAL CAMBIAR PLAN SUSCRIPCIÓN (z-50) */}

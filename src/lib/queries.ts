@@ -7,6 +7,9 @@ import {
   comentarios,
   calificaciones,
   interesesComerciales,
+  visitasUsuarios,
+  cuentasBancarias,
+  pagosTransferencias,
 } from '@/db/schema';
 import { desc } from 'drizzle-orm';
 import {
@@ -17,6 +20,7 @@ import {
   type ColorSemaforo4,
   type ResultadoSemaforo4,
 } from './agro-logic';
+import { tieneSuscripcionActiva } from './permissions';
 
 export interface RubroSemaforoResumen {
   rubroId: string;
@@ -60,6 +64,7 @@ export interface SiembraEnriquecida {
   semaforo: ResultadoSemaforo4;
   distanciaKm: number | null;
   puntajeRecomendacion: number;
+  ubicacionRestringida: boolean;
 }
 
 export interface ComentarioEnriquecido {
@@ -117,10 +122,22 @@ export interface PublicacionEnriquecida {
 
 export async function getSemaforoData(viewer?: {
   id?: string;
+  role?: string;
+  planSuscripcion?: string;
+  estadoSuscripcion?: string;
   latitud?: number | null;
   longitud?: number | null;
 } | null) {
   await ensureDbReady();
+
+  const viewerHasPaidPlan =
+    viewer && viewer.role && viewer.planSuscripcion && viewer.estadoSuscripcion
+      ? tieneSuscripcionActiva({
+          role: viewer.role,
+          planSuscripcion: viewer.planSuscripcion,
+          estadoSuscripcion: viewer.estadoSuscripcion,
+        })
+      : false;
 
   const [allUsers, allRubros, allSiembras, allPubs, allComments, allIntereses] =
     await Promise.all([
@@ -198,8 +215,10 @@ export async function getSemaforoData(viewer?: {
             true
           )
         : semaforoCalculado;
+      const isOwnParcel = Boolean(viewer?.id && viewer.id === s.agricultorId);
+      const canSeeExact = viewerHasPaidPlan || isOwnParcel;
       const distanciaKm =
-        viewerLat !== null && viewerLon !== null
+        canSeeExact && viewerLat !== null && viewerLon !== null
           ? calcularDistanciaKm(viewerLat, viewerLon, s.latitud, s.longitud)
           : null;
       const puntajeRecomendacion = calcularPuntajeRecomendacion({
@@ -214,7 +233,7 @@ export async function getSemaforoData(viewer?: {
         agricultorId: s.agricultorId,
         agricultorNombre: agr?.name || 'Agricultor',
         agricultorAvatar: agr?.avatarUrl || null,
-        agricultorTelefono: agr?.telefono || null,
+        agricultorTelefono: canSeeExact ? agr?.telefono || null : null,
         agricultorPlan: agr?.planSuscripcion || 'GRATUITO',
         agricultorEstadoSuscripcion: agr?.estadoSuscripcion || 'ACTIVA',
         agricultorEstrellas: agr?.promedioEstrellas ?? 5.0,
@@ -225,8 +244,8 @@ export async function getSemaforoData(viewer?: {
         nombreParcela: s.nombreParcela,
         estado: s.estado,
         municipio: s.municipio,
-        latitud: s.latitud,
-        longitud: s.longitud,
+        latitud: canSeeExact ? s.latitud : Number(s.latitud.toFixed(1)),
+        longitud: canSeeExact ? s.longitud : Number(s.longitud.toFixed(1)),
         hectareas: s.hectareas,
         toneladasEstimadas: s.toneladasEstimadas,
         precioEstimadoUsdKg: s.precioEstimadoUsdKg,
@@ -238,6 +257,7 @@ export async function getSemaforoData(viewer?: {
         semaforo,
         distanciaKm,
         puntajeRecomendacion,
+        ubicacionRestringida: !canSeeExact,
       };
     })
     .sort((a, b) => b.puntajeRecomendacion - a.puntajeRecomendacion);
@@ -267,8 +287,14 @@ export async function getSemaforoData(viewer?: {
       const siembra = p.siembraId ? siembraMap.get(p.siembraId) || null : null;
       const lat = siembra?.latitud ?? autor?.latitud ?? null;
       const lon = siembra?.longitud ?? autor?.longitud ?? null;
+      const isOwnPost = Boolean(viewer?.id && viewer.id === p.autorId);
+      const canSeePostContact = viewerHasPaidPlan || isOwnPost;
       const distanciaKm =
-        viewerLat !== null && viewerLon !== null && lat !== null && lon !== null
+        canSeePostContact &&
+        viewerLat !== null &&
+        viewerLon !== null &&
+        lat !== null &&
+        lon !== null
           ? calcularDistanciaKm(viewerLat, viewerLon, lat, lon)
           : null;
 
@@ -298,7 +324,7 @@ export async function getSemaforoData(viewer?: {
           role: autor?.role || 'AGRICULTOR',
           estado: autor?.estado || null,
           municipio: autor?.municipio || null,
-          telefono: autor?.telefono || null,
+          telefono: canSeePostContact ? autor?.telefono || null : null,
           planSuscripcion: autor?.planSuscripcion || 'GRATUITO',
           estadoSuscripcion: autor?.estadoSuscripcion || 'ACTIVA',
           promedioEstrellas: autor?.promedioEstrellas ?? 5.0,
@@ -359,6 +385,9 @@ export async function getAdminFullData() {
     allComentarios,
     allCalificaciones,
     allIntereses,
+    allVisitas,
+    allCuentasBancarias,
+    allPagos,
   ] = await Promise.all([
     db.select().from(users).orderBy(desc(users.createdAt)),
     db.select().from(rubros),
@@ -367,6 +396,9 @@ export async function getAdminFullData() {
     db.select().from(comentarios).orderBy(desc(comentarios.createdAt)),
     db.select().from(calificaciones).orderBy(desc(calificaciones.createdAt)),
     db.select().from(interesesComerciales).orderBy(desc(interesesComerciales.createdAt)),
+    db.select().from(visitasUsuarios).orderBy(desc(visitasUsuarios.fechaVisita)).limit(300),
+    db.select().from(cuentasBancarias).orderBy(desc(cuentasBancarias.createdAt)),
+    db.select().from(pagosTransferencias).orderBy(desc(pagosTransferencias.createdAt)),
   ]);
 
   return {
@@ -377,5 +409,8 @@ export async function getAdminFullData() {
     comentarios: allComentarios,
     calificaciones: allCalificaciones,
     intereses: allIntereses,
+    visitas: allVisitas,
+    cuentasBancarias: allCuentasBancarias,
+    pagos: allPagos,
   };
 }

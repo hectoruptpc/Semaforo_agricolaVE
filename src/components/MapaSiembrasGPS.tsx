@@ -20,7 +20,10 @@ import {
   X,
   Phone,
   Sprout,
+  Lock,
 } from 'lucide-react';
+import UpgradePlanModal from './UpgradePlanModal';
+import { tieneSuscripcionActiva } from '@/lib/permissions';
 import type { SiembraEnriquecida } from '@/lib/queries';
 import type { Rubro } from '@/db/schema';
 import {
@@ -40,6 +43,8 @@ interface MapUser {
   id: string;
   name: string;
   role: string;
+  planSuscripcion: string;
+  estadoSuscripcion: string;
   latitud: number | null;
   longitud: number | null;
 }
@@ -102,7 +107,15 @@ export default function MapaSiembrasGPS({
   const [fechaCosecha, setFechaCosecha] = useState('2027-02-15');
 
   const [toast, setToast] = useState<string | null>(null);
+  const [upgradeOpen, setUpgradeOpen] = useState(false);
+  const [upgradeReason, setUpgradeReason] = useState<string | null>(null);
   const [isPending, startTransition] = useTransition();
+
+  const isPaidUser = tieneSuscripcionActiva(currentUser);
+  const openUpgrade = (reason: string) => {
+    setUpgradeReason(reason);
+    setUpgradeOpen(true);
+  };
 
   const showToast = (msg: string) => {
     setToast(msg);
@@ -241,6 +254,29 @@ export default function MapaSiembrasGPS({
         </div>
       </div>
 
+      {/* Aviso de restricción GPS para Plan Gratuito */}
+      {!isPaidUser && (
+        <div className="bg-amber-50 border border-amber-300 rounded-2xl p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div className="flex items-start gap-2.5 text-xs text-amber-950">
+            <Lock className="w-4 h-4 text-amber-700 shrink-0 mt-0.5" />
+            <p>
+              <strong>Plan Gratuito (Vista Territorial):</strong> Las coordenadas exactas de fincas/haciendas, el cálculo Haversine exacto y el contacto directo (&quot;Me Interesa&quot;) están bloqueados. Mejora a <strong>Plan PRO</strong> o <strong>Empresarial</strong> para ver pines exactos y contactar directamente.
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={() =>
+              openUpgrade(
+                'Desbloquea pines GPS exactos de fincas/haciendas y contacto directo con Plan PRO o Empresarial.'
+              )
+            }
+            className="btn-lighting-amber px-4 py-2 rounded-xl text-xs font-bold shrink-0 cursor-pointer"
+          >
+            Mejorar Plan
+          </button>
+        </div>
+      )}
+
       {/* Filtros rápidos de color */}
       <div className="flex flex-wrap items-center gap-2">
         {(
@@ -318,8 +354,9 @@ export default function MapaSiembrasGPS({
                 </CircleMarker>
               )}
 
-              {/* Pines coloreados según el semáforo de 4 colores */}
-              {siembrasOrdenadas.map((s) => (
+              {/* Pines coloreados según el semáforo de 4 colores (exactos solo en Plan PRO/Empresarial) */}
+              {isPaidUser &&
+                siembrasOrdenadas.map((s) => (
                 <CircleMarker
                   key={s.id}
                   center={[s.latitud, s.longitud]}
@@ -454,13 +491,27 @@ export default function MapaSiembrasGPS({
                           <button
                             onClick={(e) => {
                               e.stopPropagation();
+                              if (!isPaidUser) {
+                                openUpgrade(
+                                  'El botón "Me Interesa" y el contacto directo requieren Plan PRO o Empresarial.'
+                                );
+                                return;
+                              }
                               handleInteresRapido(s);
                             }}
                             disabled={isPending}
-                            className="btn-lighting px-3 py-1.5 rounded-lg text-[11px] font-bold flex items-center gap-1 cursor-pointer"
+                            className={`px-3 py-1.5 rounded-lg text-[11px] font-bold flex items-center gap-1 cursor-pointer ${
+                              isPaidUser
+                                ? 'btn-lighting'
+                                : 'bg-amber-50 text-amber-900 border border-amber-300'
+                            }`}
                           >
-                            <HeartHandshake className="w-3.5 h-3.5" />
-                            Me interesa
+                            {isPaidUser ? (
+                              <HeartHandshake className="w-3.5 h-3.5" />
+                            ) : (
+                              <Lock className="w-3 h-3" />
+                            )}
+                            {isPaidUser ? 'Me interesa' : 'PRO'}
                           </button>
                         )}
                     </div>
@@ -687,6 +738,12 @@ export default function MapaSiembrasGPS({
           </form>
         </div>
       )}
+      <UpgradePlanModal
+        open={upgradeOpen}
+        onClose={() => setUpgradeOpen(false)}
+        currentPlan={currentUser?.planSuscripcion}
+        reason={upgradeReason}
+      />
     </div>
   );
 }

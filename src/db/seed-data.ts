@@ -622,3 +622,30 @@ export const SEED_INTERESES = [
     mensajeInicial: 'Solicito cotización por 25 toneladas de Papa puesto en Valencia.',
   },
 ];
+
+export const SEED_CUENTAS_BANCARIAS = [
+  {
+    id: 'cta-bdv-1',
+    banco: 'Banco de Venezuela (BDV)',
+    tipoCuenta: 'Corriente / Pago Móvil',
+    numeroCuenta: '0102-0552-21-0000894512',
+    titular: 'Semáforo Agrícola Social VE C.A.',
+    rifCedula: 'J-50482910-4',
+    pagoMovilTelefono: '0414-555-2026',
+    moneda: 'VES (Tasa BCV) / USD',
+    tasaReferencial: 'Tasa oficial BCV del día',
+    activa: true,
+  },
+  {
+    id: 'cta-banesco-1',
+    banco: 'Banesco Banco Universal',
+    tipoCuenta: 'Corriente / Pago Móvil',
+    numeroCuenta: '0134-0366-08-3661098421',
+    titular: 'Semáforo Agrícola Social VE C.A.',
+    rifCedula: 'J-50482910-4',
+    pagoMovilTelefono: '0424-555-2026',
+    moneda: 'VES (Tasa BCV) / USD',
+    tasaReferencial: 'Tasa oficial BCV del día',
+    activa: true,
+  },
+];

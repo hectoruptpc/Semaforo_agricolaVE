@@ -22,6 +22,8 @@ export default async function MapaPage() {
               id: user.id,
               name: user.name,
               role: user.role,
+              planSuscripcion: user.planSuscripcion,
+              estadoSuscripcion: user.estadoSuscripcion,
               latitud: user.latitud,
               longitud: user.longitud,
             }
